@@ -128,6 +128,7 @@ jobs:
           - "26.1"
           - "26.1.1"
           - "26.1.2"
+          - "26.2"
         loader: [fabric, neoforge]
         include:
           # 26.x als beta markieren
@@ -136,6 +137,8 @@ jobs:
           - mc: "26.1.1"
             version-type: beta
           - mc: "26.1.2"
+            version-type: beta
+          - mc: "26.2"
             version-type: beta
 
     steps:

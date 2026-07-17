@@ -1,0 +1,42 @@
+plugins {
+    id "net.fabricmc.fabric-loom" version "1.15.2"
+    id "java"
+}
+
+version = "${rootProject.mod_version}+mc26.2"
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(25) }
+    withSourcesJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = "UTF-8"
+    options.release = 25
+}
+
+tasks.withType(AbstractCopyTask).configureEach {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+sourceSets.main {
+    java.srcDirs  += [rootProject.file("common/src/main/java")]
+    java.srcDirs  += [rootProject.file("versions/26.2/src/main/java")]
+    resources.srcDirs += [rootProject.file("versions/26.2/resources")]
+    resources.srcDirs += [rootProject.file("common/src/main/resources")]
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:26.2"
+    implementation "net.fabricmc:fabric-loader:${rootProject.fabric_loader_26_2}"
+}
+
+processResources {
+    inputs.property "version", project.version
+    filteringCharset "UTF-8"
+    filesMatching("fabric.mod.json") { expand "version": project.version }
+}
+
+base {
+    archivesName = "hysi-mc26.2"
+}

@@ -1,0 +1,218 @@
+name: Release Single MC Version
+
+# ── Trigger ──────────────────────────────────────────────────────────────────
+# Manuell auslösen, um eine einzelne (meist neu hinzugefügte) MC-Version
+# nachträglich zu bauen und auf Modrinth, CurseForge und im bestehenden
+# GitHub Release zu veröffentlichen — ohne alle anderen Versionen neu zu
+# bauen und erneut zu publizieren.
+on:
+  workflow_dispatch:
+    inputs:
+      mc_version:
+        description: 'MC-Version, die veröffentlicht werden soll (z.B. 26.2)'
+        required: true
+        default: '26.2'
+      version_type:
+        description: 'Versionstyp auf Modrinth/CurseForge'
+        required: true
+        default: 'beta'
+        type: choice
+        options:
+          - release
+          - beta
+          - alpha
+
+# ── Secrets needed ───────────────────────────────────────────────────────────
+# MODRINTH_ID      — Modrinth Projekt-ID oder Slug
+# MODRINTH_TOKEN   — Modrinth Personal Access Token
+# CURSEFORGE_ID    — CurseForge Projekt-ID (numerisch)
+# CURSEFORGE_TOKEN — CurseForge API-Key
+
+jobs:
+
+  # ══════════════════════════════════════════════════════════════════════════
+  # 1) BUILD — kompiliert nur Fabric + NeoForge JARs für die gewählte Version
+  # ══════════════════════════════════════════════════════════════════════════
+  build:
+    name: "Build ${{ inputs.mc_version }}"
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.v }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        id: jdk21
+        uses: actions/setup-java@v4
+        with:
+          java-version: 21
+          distribution: temurin
+
+      - name: Set up JDK 25
+        id: jdk25
+        uses: actions/setup-java@v4
+        with:
+          java-version: 25
+          distribution: temurin
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Extract mod version
+        id: ver
+        run: |
+          echo "v=$(grep '^mod_version=' gradle.properties | cut -d= -f2)" >> $GITHUB_OUTPUT
+
+      - name: Build
+        env:
+          MC: ${{ inputs.mc_version }}
+        run: |
+          ./gradlew ":fabric-${MC}:build" ":neoforge-${MC}:build" -x test \
+            -Pmod_version=${{ steps.ver.outputs.v }} \
+            -Dorg.gradle.java.installations.paths="${{ steps.jdk21.outputs.path }},${{ steps.jdk25.outputs.path }}"
+
+      - name: Collect JARs
+        run: |
+          mkdir release-jars
+          find . -path "*/build/libs/*.jar" \
+               ! -name "*sources*" ! -name "*dev*" \
+               -exec cp {} release-jars/ \;
+          echo "=== Collected JARs ==="
+          ls -1 release-jars/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-jars
+          path: release-jars/
+          retention-days: 1
+
+  # ══════════════════════════════════════════════════════════════════════════
+  # 2) GITHUB RELEASE — hängt die neuen JARs an das bestehende Release an
+  # ══════════════════════════════════════════════════════════════════════════
+  github-release:
+    name: Attach to GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-jars
+          path: release-jars/
+
+      - name: Find current release tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          T=$(gh release view --repo "$REPO" --json tagName -q .tagName 2>/dev/null || true)
+          if [ -z "$T" ]; then
+            T="v${{ needs.build.outputs.version }}"
+          fi
+          echo "t=$T" >> $GITHUB_OUTPUT
+
+      - name: Attach JARs to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.t }}
+          files: release-jars/*
+          fail_on_unmatched_files: false
+
+  # ══════════════════════════════════════════════════════════════════════════
+  # 3) CURSEFORGE — publiziert Fabric und NeoForge für die gewählte Version
+  # ══════════════════════════════════════════════════════════════════════════
+  curseforge:
+    name: "CurseForge › ${{ inputs.mc_version }} (${{ matrix.loader }})"
+    needs: build
+    runs-on: ubuntu-latest
+    continue-on-error: true   # Unbekannte MC-Versionen auf CurseForge sind OK
+    strategy:
+      fail-fast: false
+      matrix:
+        loader: [fabric, neoforge]
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-jars
+          path: release-jars/
+
+      - name: Isolate JAR
+        id: jar
+        env:
+          MC: ${{ inputs.mc_version }}
+          LOADER: ${{ matrix.loader }}
+          VER: ${{ needs.build.outputs.version }}
+        run: |
+          mkdir single-jar
+          if [ "$LOADER" = "neoforge" ]; then
+            cp "release-jars/hysi-mc${MC}-neoforge-${VER}+mc${MC}.jar" single-jar/
+            echo "label=NeoForge" >> $GITHUB_OUTPUT
+          else
+            cp "release-jars/hysi-mc${MC}-${VER}+mc${MC}.jar" single-jar/
+            echo "label=Fabric" >> $GITHUB_OUTPUT
+          fi
+          echo "file=$(ls single-jar/*.jar)" >> $GITHUB_OUTPUT
+
+      - name: Publish to CurseForge
+        uses: Kir-Antipov/mc-publish@v3.3
+        with:
+          curseforge-id: ${{ secrets.CURSEFORGE_ID }}
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          name: "HYSI v${{ needs.build.outputs.version }} for ${{ inputs.mc_version }} [${{ steps.jar.outputs.label }}]"
+          version: ${{ needs.build.outputs.version }}+mc${{ inputs.mc_version }}-${{ matrix.loader }}
+          version-type: ${{ inputs.version_type }}
+          loaders: ${{ matrix.loader }}
+          game-versions: ${{ inputs.mc_version }}
+          files: ${{ steps.jar.outputs.file }}
+
+  # ══════════════════════════════════════════════════════════════════════════
+  # 4) MODRINTH — publiziert Fabric und NeoForge für die gewählte Version
+  # ══════════════════════════════════════════════════════════════════════════
+  modrinth:
+    name: "Modrinth › ${{ inputs.mc_version }} (${{ matrix.loader }})"
+    needs: build
+    runs-on: ubuntu-latest
+    continue-on-error: true   # Unbekannte MC-Versionen auf Modrinth sind OK
+    strategy:
+      fail-fast: false
+      matrix:
+        loader: [fabric, neoforge]
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-jars
+          path: release-jars/
+
+      - name: Isolate JAR
+        id: jar
+        env:
+          MC: ${{ inputs.mc_version }}
+          LOADER: ${{ matrix.loader }}
+          VER: ${{ needs.build.outputs.version }}
+        run: |
+          mkdir single-jar
+          if [ "$LOADER" = "neoforge" ]; then
+            cp "release-jars/hysi-mc${MC}-neoforge-${VER}+mc${MC}.jar" single-jar/
+            echo "label=NeoForge" >> $GITHUB_OUTPUT
+          else
+            cp "release-jars/hysi-mc${MC}-${VER}+mc${MC}.jar" single-jar/
+            echo "label=Fabric" >> $GITHUB_OUTPUT
+          fi
+          echo "file=$(ls single-jar/*.jar)" >> $GITHUB_OUTPUT
+
+      - name: Publish to Modrinth
+        uses: Kir-Antipov/mc-publish@v3.3
+        with:
+          modrinth-id: ${{ secrets.MODRINTH_ID }}
+          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
+          name: "HYSI v${{ needs.build.outputs.version }} for ${{ inputs.mc_version }} [${{ steps.jar.outputs.label }}]"
+          version: ${{ needs.build.outputs.version }}+mc${{ inputs.mc_version }}-${{ matrix.loader }}
+          version-type: ${{ inputs.version_type }}
+          loaders: ${{ matrix.loader }}
+          game-versions: ${{ inputs.mc_version }}
+          files: ${{ steps.jar.outputs.file }}
