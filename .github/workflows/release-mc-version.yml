@@ -67,7 +67,7 @@ jobs:
         env:
           MC: ${{ inputs.mc_version }}
         run: |
-          ./gradlew ":fabric-${MC}:build" ":neoforge-${MC}:build" -x test \
+          ./gradlew --configure-on-demand ":fabric-${MC}:build" ":neoforge-${MC}:build" -x test \
             -Pmod_version=${{ steps.ver.outputs.v }} \
             -Dorg.gradle.java.installations.paths="${{ steps.jdk21.outputs.path }},${{ steps.jdk25.outputs.path }}"
 
