@@ -33,6 +33,19 @@ Grab the latest release from the [Releases](https://github.com/exnfachjan/hide-y
 
 > **Client-side only** — install only on your own game client, not on the server.
 
+### Supported versions
+
+| Minecraft            | Fabric | NeoForge |
+| -------------------- | :----: | :------: |
+| 1.21.1 – 1.21.11     |   ✓    |    ✓     |
+| 26.1, 26.1.1, 26.1.2 |   ✓    |    ✓     |
+| 26.2                 |   ✓    |    ✓     |
+| 26.3                 |   ✓    |    ✓     |
+| 26.4                 |   ✓    |    ✓     |
+| 26.4.1               |   ✓    |    ✓     |
+
+Each Minecraft version has its own JAR — pick the one matching your game version and loader (e.g. `hysi-mc26.4.1-…jar` for Fabric, `hysi-mc26.4.1-neoforge-…jar` for NeoForge).
+
 ---
 
 ## License
