@@ -9,9 +9,9 @@ on:
   workflow_dispatch:
     inputs:
       mc_version:
-        description: 'MC-Version, die veröffentlicht werden soll (z.B. 26.3)'
+        description: 'MC-Version, die veröffentlicht werden soll (z.B. 26.4.1)'
         required: true
-        default: '26.3'
+        default: '26.4.1'
       version_type:
         description: 'Versionstyp auf Modrinth/CurseForge'
         required: true

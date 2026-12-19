@@ -74,6 +74,8 @@ jobs:
           - "26.1.2"
           - "26.2"
           - "26.3"
+          - "26.4"
+          - "26.4.1"
         loader: [fabric, neoforge]
         include:
           - mc: "26.1"
@@ -85,6 +87,10 @@ jobs:
           - mc: "26.2"
             version-type: beta
           - mc: "26.3"
+            version-type: beta
+          - mc: "26.4"
+            version-type: beta
+          - mc: "26.4.1"
             version-type: beta
 
     steps:

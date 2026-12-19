@@ -20,3 +20,6 @@ Thumbs.db
 
 # Keep wrapper jar
 !gradle/wrapper/gradle-wrapper.jar
+
+# Dev client run directories
+*/run/
